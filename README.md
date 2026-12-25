@@ -38,4 +38,4 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-On Hyprland, check that the wheel opens on the second press, takes no keyboard focus or desktop space, and lets clicks outside the circle reach the application underneath. Check that release inside and outside both dismiss, and that clicking a slice prints one `mock click` line and shows feedback before hiding. With multiple enabled outputs, the launcher should log the output count and exit nonzero; try plugging in a second monitor while it runs, too.
+On Hyprland, check that the wheel opens on the second press, takes no keyboard focus or desktop space, and leaves the desktop visible outside the circle with no black rectangle. Clicks outside the circle should reach the application underneath. Check that release inside and outside both dismiss, and that clicking a slice prints one `mock click` line and shows feedback before hiding. With multiple enabled outputs, the launcher should log the output count and exit nonzero; try plugging in a second monitor while it runs, too.

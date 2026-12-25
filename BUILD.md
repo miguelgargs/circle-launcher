@@ -19,9 +19,11 @@ Status: first implementation built and unit-tested; live Hyprland verification i
 - [x] Implement the nine-slice overlay, hit testing, and mock click feedback.
 - [x] Document keyboard access and run formatting, Clippy, unit tests, and a debug build.
 - [x] Add an evdev keyboard probe script for userspace testing, including Arch/VirtualBox instructions.
-- [ ] Run the README smoke test in a live Hyprland session with read access to a matching keyboard.
+- [x] Preserve overlay alpha using Tiny Skia and alpha-enabled Wayland shared-memory buffers.
+- [ ] Run the README smoke test in a live Hyprland session, including the transparency fix in VirtualBox.
 
 ## Verification notes
 
 - Used the local `caps-toast` Nix development shell for the Rust build and checks.
 - Confirmed that launching without a reachable Wayland compositor logs an error and exits with status 1. This session did not have a reachable Hyprland compositor or read access to the matching keyboard, so focus, click-through, and hotplug still need live verification.
+- The user confirmed the launcher opens in their Arch VirtualBox guest, but reported a black background. The overlay now explicitly uses the software renderer and a locally patched Softbuffer Wayland backend that preserves alpha. Build, Clippy, and 11 tests passed; the visual result still needs verification in the guest.

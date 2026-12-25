@@ -145,7 +145,9 @@ impl App {
         }
     }
 
-    fn view(&self) -> Element<'_, Message> {
+    // Select the alpha-capable software path explicitly, including on VMs
+    // where the GPU renderer may only offer opaque surfaces.
+    fn view(&self) -> Element<'_, Message, Theme, iced_tiny_skia::Renderer> {
         let feedback = match self.display {
             Display::Hidden => return space().width(Length::Fill).height(Length::Fill).into(),
             Display::Wheel => None,

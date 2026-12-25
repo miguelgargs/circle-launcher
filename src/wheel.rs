@@ -1,9 +1,9 @@
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use iced::{
-    Color, Event, Pixels, Point, Radians, Rectangle, Renderer, Theme, alignment, mouse,
-    widget::canvas,
+    Color, Event, Pixels, Point, Radians, Rectangle, Theme, alignment, mouse, widget::canvas,
 };
+use iced_tiny_skia::Renderer;
 
 use crate::Message;
 
@@ -73,7 +73,7 @@ pub(crate) struct Canvas {
     pub feedback: Option<(usize, f32)>,
 }
 
-impl canvas::Program<Message> for Canvas {
+impl canvas::Program<Message, Theme, Renderer> for Canvas {
     type State = ();
 
     fn update(
@@ -126,7 +126,7 @@ impl canvas::Program<Message> for Canvas {
         _theme: &Theme,
         bounds: Rectangle,
         cursor: mouse::Cursor,
-    ) -> Vec<canvas::Geometry> {
+    ) -> Vec<canvas::Geometry<Renderer>> {
         let wheel = Wheel::new(bounds.width, bounds.height);
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         let hovered = cursor
