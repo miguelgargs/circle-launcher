@@ -29,7 +29,7 @@ async fn watch(
     // (e.g. media keys) that do not advertise the configured key.
     let (path, device) = evdev::enumerate()
         .find(|(_, device)| {
-            device.name().is_some_and(|name| name.to_ascii_lowercase().contains("kb"))
+            device.name().is_some_and(|name| name.to_ascii_lowercase().contains("keyboard"))
                 && device.supported_keys().is_some_and(|keys| keys.contains(key))
         })
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!(
