@@ -38,7 +38,7 @@ In the Hyprland session you want to measure, install `perf` (`sudo pacman -S --n
 ./profile-wheel.sh
 ```
 
-Once recording starts, open the wheel repeatedly, sweep across slices, and click a few. After 30 seconds the script stops the launcher and writes `target/profiles/wheel-active.svg`. To measure idle CPU usage, run `./profile-wheel.sh target/profiles/wheel-idle.svg` and leave the launcher idle. Run the script as your desktop user, not as root.
+Once recording starts, open the wheel repeatedly, sweep across slices, and click a few. After 30 seconds the script stops the launcher and writes `target/profiles/wheel-active.svg`. To measure idle CPU usage, run `./profile-wheel.sh target/profiles/wheel-idle.svg` and leave the launcher idle. Run the script as your desktop user, not as root. If unprivileged `perf` cannot open `cpu-clock:u` but `sudo perf` works, run `./profile-wheel.sh --sudo-perf`. This elevates the capture and hands the perf data back to your user; the launcher and SVG generation still run unprivileged.
 
 ## Verify
 

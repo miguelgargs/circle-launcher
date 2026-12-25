@@ -20,7 +20,7 @@ Status: first implementation built and unit-tested; live Hyprland verification i
 - [x] Document keyboard access and run formatting, Clippy, unit tests, and a debug build.
 - [x] Add an evdev keyboard probe script for userspace testing, including Arch/VirtualBox instructions.
 - [x] Preserve overlay alpha using Tiny Skia and alpha-enabled Wayland shared-memory buffers.
-- [x] Add a 30-second CPU profiling script that outputs a flamegraph SVG.
+- [x] Add a 30-second CPU profiling script that outputs a flamegraph SVG, with opt-in elevation for `perf` when required by the guest.
 - [ ] Run the README smoke test in a live Hyprland session, including the transparency fix in VirtualBox.
 
 ## Verification notes
