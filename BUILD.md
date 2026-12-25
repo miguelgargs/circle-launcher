@@ -18,6 +18,7 @@ Status: first implementation built and unit-tested; live Hyprland verification i
 - [x] Add config loading, the evdev subscription, and unit tests for the gesture state machine.
 - [x] Implement the nine-slice overlay, hit testing, and mock click feedback.
 - [x] Document keyboard access and run formatting, Clippy, unit tests, and a debug build.
+- [x] Add an evdev keyboard probe script for userspace testing, including Arch/VirtualBox instructions.
 - [ ] Run the README smoke test in a live Hyprland session with read access to a matching keyboard.
 
 ## Verification notes
