@@ -30,6 +30,16 @@ VirtualBox's default virtual keyboard may appear as `AT Translated Set 2 keyboar
 
 Copy [`circl.conf.example`](circl.conf.example) to `~/.config/circl.conf` (or `$XDG_CONFIG_HOME/circl.conf`) and restart the launcher. If no file exists, it uses the example defaults. Use an evdev key name such as `KEY_RIGHTMETA` to change the activation key. `circle_size` is the diameter in logical pixels (1–2048).
 
+## Profile CPU usage
+
+In the Hyprland session you want to measure, install `perf` (`sudo pacman -S --needed perf` on Arch) and `flamegraph` (`cargo install flamegraph --locked`), then run:
+
+```sh
+./profile-wheel.sh
+```
+
+Once recording starts, open the wheel repeatedly, sweep across slices, and click a few. After 30 seconds the script stops the launcher and writes `target/profiles/wheel-active.svg`. To measure idle CPU usage, run `./profile-wheel.sh target/profiles/wheel-idle.svg` and leave the launcher idle. Run the script as your desktop user, not as root.
+
 ## Verify
 
 ```sh
