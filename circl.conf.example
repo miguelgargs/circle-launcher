@@ -1,0 +1,5 @@
+# Copy to ~/.config/circl.conf (or $XDG_CONFIG_HOME/circl.conf).
+# Values use Linux evdev key names; KEY_RIGHTMETA is Right Super.
+activation_key = "KEY_LEFTMETA"
+double_press_ms = 500
+circle_size = 480 # diameter in logical pixels
