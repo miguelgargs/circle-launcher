@@ -20,7 +20,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent
-DIAMETER = 480
+DIAMETER = 320
 SCENARIOS = ("closed-idle", "open-idle", "same-slice-motion", "cross-slice-motion")
 ENV = {**os.environ, "LC_ALL": "C"}
 ENV.pop("WAYLAND_DEBUG", None)
@@ -47,8 +47,12 @@ def monitor_geometry(monitor):
     if monitor["transform"] % 2:
         width, height = height, width
     width, height = width / monitor["scale"], height / monitor["scale"]
-    if min(width, height) < DIAMETER + 40:
-        raise RuntimeError("benchmark needs at least 520 × 520 logical pixels")
+    minimum = DIAMETER + 40
+    if min(width, height) < minimum:
+        raise RuntimeError(
+            f"benchmark needs at least {minimum} × {minimum} logical pixels "
+            f"(current output: {width:.0f} × {height:.0f})"
+        )
     x, y = monitor["x"], monitor["y"]
     return (round(x + width / 2), round(y + height / 2)), (x + 12, y + 12)
 

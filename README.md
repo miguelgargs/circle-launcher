@@ -32,7 +32,7 @@ Copy [`circl.conf.example`](circl.conf.example) to `~/.config/circl.conf` (or `$
 
 ## Automated CPU benchmark
 
-Run this in a single-monitor, Lua-configured Hyprland session. Stop any running launcher, switch to an empty workspace, and leave the keyboard and pointer alone while the benchmark runs. It uses a temporary launcher config (480 logical pixels, double-tap Left Super) and restores the cursor when it exits. No renderer changes or permanent Hyprland settings are needed.
+Run this in a single-monitor, Lua-configured Hyprland session. Stop any running launcher, switch to an empty workspace, and leave the keyboard and pointer alone while the benchmark runs. It uses a temporary launcher config (320-logical-pixel wheel, double-tap Left Super) and restores the cursor when it exits. The screen must be at least 360 × 360 logical pixels. No renderer changes or permanent Hyprland settings are needed.
 
 On Arch, install the benchmark-only tools:
 
