@@ -30,6 +30,35 @@ VirtualBox's default virtual keyboard may appear as `AT Translated Set 2 keyboar
 
 Copy [`circl.conf.example`](circl.conf.example) to `~/.config/circl.conf` (or `$XDG_CONFIG_HOME/circl.conf`) and restart the launcher. If no file exists, it uses the example defaults. Use an unshifted XKB keysym name such as `Super_R` to change the activation key. Existing `KEY_LEFTMETA` and `KEY_RIGHTMETA` settings still work as aliases. Other keysym names are resolved through `libxkbcommon`. The compositor may deny some shortcuts; if it accepts a non-modifier binding, the protocol consumes that key's press and release rather than forwarding them to the focused app. `circle_size` is the diameter in logical pixels (1–2048).
 
+## Automated CPU benchmark
+
+Run this in a single-monitor, Lua-configured Hyprland session. Stop any running launcher, switch to an empty workspace, and leave the keyboard and pointer alone while the benchmark runs. It uses a temporary launcher config (480 logical pixels, double-tap Left Super) and restores the cursor when it exits. No renderer changes or permanent Hyprland settings are needed.
+
+On Arch, install the benchmark-only tools:
+
+```sh
+sudo pacman -S --needed perf python ydotool
+cargo install flamegraph --locked
+```
+
+Start `ydotoold` if you don't already have a daemon running. For a temporary daemon, run this in a separate guest terminal and stop it with Ctrl+C afterward:
+
+```sh
+sudo modprobe uinput  # if /dev/uinput is not already present
+sudo ydotoold --socket-path="$XDG_RUNTIME_DIR/.ydotool_socket" \
+  --socket-own="$(id -u):$(id -g)" --socket-perm=0600
+```
+
+From the Hyprland session, run:
+
+```sh
+./benchmark-wheel.py --sudo-perf
+```
+
+Omit `--sudo-perf` if your user can already run `perf`. The script first verifies that the compositor delivers both synthetic taps and pointer motion. Then it records 30 seconds each of closed idle, open idle, motion within one slice, and motion across slices, three times. `ydotool` supplies the taps; Hyprland's cursor dispatcher moves the pointer through the same coordinates on every run. Only launcher CPU is measured, not the compositor or the benchmark driver.
+
+Results go to `target/benchmarks/<timestamp>/`: `runs.csv`, `medians.csv`, raw `perf` logs, session metadata, and a separate `same-slice-motion.svg` flamegraph. Use `--seconds 3 --runs 1 --no-flamegraph` for a quick smoke test, not a reference baseline. If the driver cannot keep up, use the same lower `--hz` for both builds you compare.
+
 ## Profile CPU usage
 
 In the Hyprland session you want to measure, install `perf` (`sudo pacman -S --needed perf` on Arch) and `flamegraph` (`cargo install flamegraph --locked`), then run:

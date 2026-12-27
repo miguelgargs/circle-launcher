@@ -25,6 +25,8 @@ Status: first implementation built and unit-tested; live Hyprland verification i
 - [x] Generate Rust client bindings for `xx_hotkey_v1`. The user confirmed their Hyprland session advertises the manager.
 - [x] Confirm the replacement gesture: double-tap Left Super to open, with no hold.
 - [x] Wire the Wayland hotkey into the existing output watcher, handle denial and revocation, and remove evdev from the launcher.
+- [x] Add an automated four-scenario CPU benchmark with repeatable input, CSV medians, and a separate flamegraph capture.
+- [ ] Capture the reference benchmark in the Arch guest before changing hover redraw behavior.
 - [ ] Run the README smoke test in a live Hyprland session, including the new double-tap gesture.
 
 ## Verification notes
