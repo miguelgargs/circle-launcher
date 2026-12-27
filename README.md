@@ -1,6 +1,6 @@
 # circle-launcher
 
-A Rust / `iced_layershell` overlay for single-monitor Hyprland sessions. Tap Left Super, then press it again within 500 ms and keep holding it. Release anywhere to dismiss without selecting, or click a slice while holding the key to get a brief animation and a debug message. The actions are mocks: they don't launch apps or change settings.
+A Rust / `iced_layershell` overlay for single-monitor Hyprland sessions. Tap and release Left Super twice within 500 ms to open the wheel. Double-tap again to dismiss without selecting, or click a slice for a brief animation and a debug message. The actions are mocks: they don't launch apps or change settings.
 
 ## Run
 
@@ -10,11 +10,11 @@ Build with a recent Rust toolchain and run as your desktop user from a Hyprland 
 cargo run --locked
 ```
 
-The launcher uses evdev directly; no Hyprland key binds are needed. Like `caps-toast`, it watches the first readable input device with `kb` in its name (case-insensitive) that supports the configured key. Check `/dev/input/by-id/` to identify your keyboard. If you grant read access, grant it only to the intended device: read access exposes that keyboard's keystrokes. Do not run the launcher as root. The launcher filters out unrelated key events and does not grab the device.
+The compositor must advertise the experimental `xx_hotkey_manager_v1` protocol and accept the launcher’s binding. Check from your Hyprland session with `wayland-info | grep xx_hotkey_manager_v1` (`wayland-utils` on Arch). No Hyprland key binds, raw keyboard permissions, or root access are needed. The launcher exits with a reason if the protocol is unavailable or the binding is denied or revoked.
 
 ## Check keyboard events in an Arch VirtualBox guest
 
-Run these commands **inside the guest**:
+This optional diagnostic is separate from the launcher. Run these commands **inside the guest** only if you need to troubleshoot VirtualBox keyboard input:
 
 ```sh
 sudo pacman -S --needed acl evtest
@@ -24,11 +24,11 @@ sudo pacman -S --needed acl evtest
 
 The script grants read access to your current user on just the selected device if needed, then runs `evtest` without `sudo`. It prints the revocation command if it added a grant. The grant applies to the current device node, not future reboots or reconnects. Stop with Ctrl+C, and avoid typing passwords while testing.
 
-VirtualBox's default virtual keyboard may appear as `AT Translated Set 2 keyboard`. Capture input in the VM, then check for `KEY_LEFTMETA` with value `1` on press and `0` on release. If it never appears, check whether the host desktop or VirtualBox is intercepting the key. If `evtest` sees the key but the launcher still cannot find the keyboard, note that the launcher currently requires `kb` in the device name; granting access does not change the name.
+VirtualBox's default virtual keyboard may appear as `AT Translated Set 2 keyboard`. Capture input in the VM, then check for `KEY_LEFTMETA` with value `1` on press and `0` on release. If it never appears, check whether the host desktop or VirtualBox is intercepting the key.
 
 ## Configuration
 
-Copy [`circl.conf.example`](circl.conf.example) to `~/.config/circl.conf` (or `$XDG_CONFIG_HOME/circl.conf`) and restart the launcher. If no file exists, it uses the example defaults. Use an evdev key name such as `KEY_RIGHTMETA` to change the activation key. `circle_size` is the diameter in logical pixels (1–2048).
+Copy [`circl.conf.example`](circl.conf.example) to `~/.config/circl.conf` (or `$XDG_CONFIG_HOME/circl.conf`) and restart the launcher. If no file exists, it uses the example defaults. Use an unshifted XKB keysym name such as `Super_R` to change the activation key. Existing `KEY_LEFTMETA` and `KEY_RIGHTMETA` settings still work as aliases. Other keysym names are resolved through `libxkbcommon`. The compositor may deny some shortcuts; if it accepts a non-modifier binding, the protocol consumes that key's press and release rather than forwarding them to the focused app. `circle_size` is the diameter in logical pixels (1–2048).
 
 ## Profile CPU usage
 
@@ -48,4 +48,4 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-On Hyprland, check that the wheel opens on the second press, takes no keyboard focus or desktop space, and leaves the desktop visible outside the circle with no black rectangle. Clicks outside the circle should reach the application underneath. Check that release inside and outside both dismiss, and that clicking a slice prints one `mock click` line and shows feedback before hiding. With multiple enabled outputs, the launcher should log the output count and exit nonzero; try plugging in a second monitor while it runs, too.
+On Hyprland, check that a single Left Super tap does nothing, two quick taps open the wheel on the second release, and another pair dismisses it without selecting. The wheel should take no keyboard focus or desktop space and leave the desktop visible outside the circle. Outside clicks should reach the application underneath; clicking a slice should print one `mock click` line and show feedback before hiding. With multiple enabled outputs, the launcher should log the output count and exit nonzero; try plugging in a second monitor while it runs, too.

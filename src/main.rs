@@ -1,7 +1,7 @@
 mod config;
 mod gesture;
-mod input;
-mod monitor;
+mod hotkey_protocol;
+mod wayland;
 mod wheel;
 
 use std::{
@@ -26,11 +26,7 @@ use iced_layershell::{
     to_layer_message,
 };
 
-use crate::{
-    config::Config,
-    gesture::{Change, Gesture},
-    input::KeyEvent,
-};
+use crate::{config::Config, gesture::Gesture};
 
 const CLICK_TIME: Duration = Duration::from_millis(150);
 const FRAME_TIME: Duration = Duration::from_millis(16);
@@ -38,7 +34,7 @@ const FRAME_TIME: Duration = Duration::from_millis(16);
 #[to_layer_message]
 #[derive(Debug, Clone)]
 enum Message {
-    Key(KeyEvent),
+    Hotkey(u32),
     Select(usize),
     Animate(Instant),
     Failure(String),
@@ -67,22 +63,22 @@ struct App {
 impl App {
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Key(event) => match self.gesture.handle(event, self.config.double_press) {
-                Some(Change::Open) if matches!(self.display, Display::Hidden) => {
+            Message::Hotkey(time)
+                if !matches!(self.display, Display::Click { .. })
+                    && self.gesture.tap(time, self.config.double_press) =>
+            {
+                if matches!(self.display, Display::Hidden) {
                     self.display = Display::Wheel;
                     return self.input_region(true);
                 }
-                Some(Change::Close) if matches!(self.display, Display::Wheel) => {
-                    return self.hide();
-                }
-                _ => {}
-            },
+                return self.hide();
+            }
             Message::Select(slice) if matches!(self.display, Display::Wheel) => {
                 eprintln!(
                     "circle-launcher: mock click: {}",
                     wheel::LABELS[slice].replace('\n', " ")
                 );
-                self.gesture.dismiss();
+                self.gesture.clear();
                 self.display = Display::Click {
                     slice,
                     began: Instant::now(),
@@ -96,7 +92,6 @@ impl App {
                 {
                     let elapsed = now.saturating_duration_since(*began);
                     if elapsed >= CLICK_TIME {
-                        self.gesture.dismiss();
                         return self.hide();
                     }
                     *progress = elapsed.as_secs_f32() / CLICK_TIME.as_secs_f32();
@@ -133,15 +128,10 @@ impl App {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        let keyboard =
-            Subscription::run_with(self.config.key, input::events).map(|event| match event {
-                Ok(event) => Message::Key(event),
-                Err(error) => Message::Failure(error),
-            });
         if matches!(self.display, Display::Click { .. }) {
-            Subscription::batch([keyboard, time::every(FRAME_TIME).map(Message::Animate)])
+            time::every(FRAME_TIME).map(Message::Animate)
         } else {
-            keyboard
+            Subscription::none()
         }
     }
 
@@ -170,8 +160,8 @@ impl App {
 }
 
 fn run() -> Result<(), String> {
-    let outputs = monitor::watch()?;
     let config = Config::load()?;
+    let events = wayland::watch(config.keysym)?;
     let failure = Arc::new(OnceLock::new());
     let app_failure = failure.clone();
     application(
@@ -184,7 +174,10 @@ fn run() -> Result<(), String> {
                     input_enabled: Arc::default(),
                     failure: app_failure.clone(),
                 },
-                Task::perform(outputs.clone(), Message::Failure),
+                Task::run(events.clone(), |event| match event {
+                    Ok(time) => Message::Hotkey(time),
+                    Err(error) => Message::Failure(error),
+                }),
             )
         },
         "circle-launcher",
@@ -223,14 +216,12 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use std::time::UNIX_EPOCH;
-
     use super::*;
 
     fn open_wheel() -> App {
         let mut app = App {
             config: Config {
-                key: evdev::KeyCode::KEY_LEFTMETA,
+                keysym: xkbcommon_dl::keysyms::Super_L,
                 double_press: Duration::from_millis(500),
                 diameter: 480,
             },
@@ -239,38 +230,42 @@ mod tests {
             input_enabled: Arc::default(),
             failure: Arc::default(),
         };
-        let _ = app.update(Message::Key(KeyEvent::Press(UNIX_EPOCH)));
-        let _ = app.update(Message::Key(KeyEvent::Release));
-        let _ = app.update(Message::Key(KeyEvent::Press(
-            UNIX_EPOCH + Duration::from_millis(100),
-        )));
+        let _ = app.update(Message::Hotkey(0));
+        assert!(matches!(app.display, Display::Hidden));
+        let _ = app.update(Message::Hotkey(100));
         assert!(matches!(app.display, Display::Wheel));
         assert!(app.input_enabled.load(Ordering::Relaxed));
         app
     }
 
     #[test]
-    fn release_hides_and_disables_pointer_input() {
+    fn second_pair_hides_and_disables_pointer_input() {
         let mut app = open_wheel();
-        let _ = app.update(Message::Key(KeyEvent::Release));
+        let _ = app.update(Message::Hotkey(200));
+        assert!(matches!(app.display, Display::Wheel));
+        let _ = app.update(Message::Hotkey(300));
         assert!(matches!(app.display, Display::Hidden));
         assert!(!app.input_enabled.load(Ordering::Relaxed));
     }
 
     #[test]
-    fn click_feedback_finishes_even_if_key_is_released() {
+    fn click_feedback_finishes_even_if_hotkey_fires_again() {
         let mut app = open_wheel();
+        let _ = app.update(Message::Hotkey(150));
         let _ = app.update(Message::Select(2));
-        let _ = app.update(Message::Key(KeyEvent::Release));
+        let _ = app.update(Message::Hotkey(200));
+        let _ = app.update(Message::Hotkey(300));
         let _ = app.update(Message::Select(3));
         let Display::Click {
             slice: 2, began, ..
         } = app.display
         else {
-            panic!("the first click should keep its feedback after release");
+            panic!("the first click should keep its feedback during another hotkey pair");
         };
         let _ = app.update(Message::Animate(began + CLICK_TIME));
         assert!(matches!(app.display, Display::Hidden));
         assert!(!app.input_enabled.load(Ordering::Relaxed));
+        let _ = app.update(Message::Hotkey(400));
+        assert!(matches!(app.display, Display::Hidden));
     }
 }
