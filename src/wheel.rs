@@ -150,14 +150,15 @@ impl canvas::Program<Message, Theme, Renderer> for Canvas {
         if let Some((index, color)) = highlight {
             let start = START + index as f32 * SWEEP;
             let path = canvas::Path::new(|path| {
-                path.move_to(wheel.center);
-                path.line_to(wheel.point(start, 1.0));
+                // Iced's arc starts a new subpath. Draw it first, then
+                // close through the center to fill the whole wedge.
                 path.arc(canvas::path::Arc {
                     center: wheel.center,
                     radius: wheel.radius,
                     start_angle: Radians(start),
                     end_angle: Radians(start + SWEEP),
                 });
+                path.line_to(wheel.center);
                 path.close();
             });
             frame.fill(&path, color);
@@ -207,6 +208,35 @@ mod tests {
         }
         assert_eq!(wheel.hit(Point::ORIGIN), None);
         assert_eq!(wheel.hit(Point::new(240.0, 0.0)), Some(0));
+    }
+
+    #[test]
+    fn hovered_fill_reaches_from_the_center_to_the_rim() {
+        use iced::{Font, Size};
+        use iced_tiny_skia::{
+            core::Renderer as _,
+            graphics::{Viewport, geometry::Renderer as _},
+            window::compositor::screenshot,
+        };
+
+        let mut renderer = Renderer::new(Font::DEFAULT, Pixels(16.0));
+        let bounds = Rectangle::with_size(Size::new(480.0, 480.0));
+        renderer.reset(bounds);
+        let cursor = mouse::Cursor::Available(Point::new(240.0, 120.0));
+        let canvas = Canvas { feedback: None };
+        for geometry in
+            canvas::Program::draw(&canvas, &(), &renderer, &Theme::Light, bounds, cursor)
+        {
+            renderer.draw_geometry(geometry);
+        }
+        let viewport = Viewport::with_physical_size(Size::new(480, 480), 1.0);
+        let pixels = screenshot(&mut renderer, &viewport, Color::TRANSPARENT);
+        let pixel = |x: usize, y: usize| &pixels[(y * 480 + x) * 4..][..4];
+
+        assert_eq!(pixel(240, 210), TEAL.into_rgba8()); // just off the center
+        assert_eq!(pixel(240, 120), TEAL.into_rgba8()); // well inside the wedge
+        assert_eq!(pixel(240, 6), TEAL.into_rgba8()); // near the curved rim
+        assert_eq!(pixel(330, 120), Color::WHITE.into_rgba8()); // adjacent slice
     }
 
     #[test]

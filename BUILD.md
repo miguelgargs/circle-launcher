@@ -17,7 +17,7 @@ Status: first implementation built and unit-tested; live Hyprland verification i
 - [x] Scaffold the Rust package and implement Wayland output validation at startup and on output changes.
 - [x] Add config loading, the evdev subscription, and unit tests for the gesture state machine.
 - [x] Implement the nine-slice overlay, hit testing, and mock click feedback.
-- [x] Invert the teal label and white fill for the hovered slice, keeping click feedback distinct.
+- [x] Invert the teal label and white fill for the entire hovered slice, keeping click feedback distinct. Added a rendered-pixel regression test for coverage from center to rim.
 - [x] Document keyboard access and run formatting, Clippy, unit tests, and a debug build.
 - [x] Add an evdev keyboard probe script for userspace testing, including Arch/VirtualBox instructions.
 - [x] Preserve overlay alpha using Tiny Skia and alpha-enabled Wayland shared-memory buffers.
