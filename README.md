@@ -53,6 +53,16 @@ Omit `--sudo-perf` if your user can already run `perf`. The benchmark opens the 
 
 Results go to `target/benchmarks/<timestamp>/`: `runs.csv`, `medians.csv`, raw `perf` logs, session metadata, and a separate `same-slice-motion.svg` flamegraph. Use `--seconds 3 --runs 1 --no-flamegraph` for a quick smoke test, not a reference baseline. If the driver cannot keep up, use the same lower `--hz` for both builds you compare.
 
+To compare completed benchmarks, run:
+
+```sh
+./compare-benchmarks.py                   # latest run vs. an earlier compatible run
+./compare-benchmarks.py benchmarks --list # list reports copied into ./benchmarks
+./compare-benchmarks.py benchmarks --baseline before --candidate after
+```
+
+The comparison shows median CPU time and context switches for all four scenarios. Negative changes mean less CPU time or fewer context switches. The automatic comparison checks the motion rate, capture duration, wheel size, and display settings when those are recorded.
+
 ## Profile CPU usage
 
 In the Hyprland session you want to measure, install `perf` (`sudo pacman -S --needed perf` on Arch) and `flamegraph` (`cargo install flamegraph --locked`), then run:
