@@ -36,6 +36,7 @@ Status: first implementation built and unit-tested; live Hyprland verification i
 - [x] Wire configured app slices to `gtk-launch`, warn at startup when the helper is missing, and leave system controls mocked.
 - [x] Add `--test-mode` to mock every click, and use it in the benchmark and profiler.
 - [x] Run Rust, Bash, and Python checks on every push and PR in Ubuntu CI, then upload an offscreen wheel benchmark report.
+- [x] Keep the adjacent-slice pixel check away from the label so system font differences don't affect the fill assertion.
 - [ ] Run the README smoke test in a live Hyprland session, including the new double-tap gesture.
 
 ## Hover CPU baseline

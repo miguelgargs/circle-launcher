@@ -293,7 +293,9 @@ mod tests {
         assert_eq!(pixel(240, 210), TEAL.into_rgba8()); // just off the center
         assert_eq!(pixel(240, 120), TEAL.into_rgba8()); // well inside the wedge
         assert_eq!(pixel(240, 6), TEAL.into_rgba8()); // near the curved rim
-        assert_eq!(pixel(330, 120), Color::WHITE.into_rgba8()); // adjacent slice
+        // Sample the adjacent fill well inside the label's radius. The WEB
+        // BROWSER glyphs can cover pixels farther out, depending on the font.
+        assert_eq!(pixel(300, 160), Color::WHITE.into_rgba8());
     }
 
     #[test]
