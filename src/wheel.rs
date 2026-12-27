@@ -22,7 +22,6 @@ pub(crate) const LABELS: [&str; 9] = [
 const SWEEP: f32 = TAU / LABELS.len() as f32;
 const START: f32 = -FRAC_PI_2 - SWEEP / 2.0;
 const TEAL: Color = Color::from_rgb(0.0, 0.41, 0.40);
-const HIGHLIGHT: Color = Color::from_rgb(0.65, 0.90, 0.88);
 
 struct Wheel {
     center: Point,
@@ -146,7 +145,7 @@ impl canvas::Program<Message, Theme, Renderer> for Canvas {
                     0.44 + 0.10 * progress,
                 ),
             )),
-            None => hovered.map(|index| (index, HIGHLIGHT)),
+            None => hovered.map(|index| (index, TEAL)),
         };
         if let Some((index, color)) = highlight {
             let start = START + index as f32 * SWEEP;
@@ -176,7 +175,7 @@ impl canvas::Program<Message, Theme, Renderer> for Canvas {
             frame.fill_text(canvas::Text {
                 content: (*label).into(),
                 position: wheel.point(angle + SWEEP / 2.0, 0.71),
-                color: if self.feedback.is_some_and(|(selected, _)| selected == index) {
+                color: if highlight.is_some_and(|(highlighted, _)| highlighted == index) {
                     Color::WHITE
                 } else {
                     TEAL
