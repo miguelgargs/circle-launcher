@@ -76,7 +76,7 @@ def point_on_path(scenario, center, elapsed):
 
 @contextmanager
 def launcher(binary, config, log, *, show_on_start=False, trace=False):
-    args = [str(binary)]
+    args = [str(binary), "--test-mode"]
     if show_on_start:
         args.append("--show-on-start")
     env = {**ENV, "XDG_CONFIG_HOME": str(config)}
@@ -226,7 +226,7 @@ def run(args):
         "runs": args.runs,
         "motion_hz": args.hz,
         "uname": command("uname", "-a"),
-        "startup": "--show-on-start for open scenarios",
+        "startup": "--test-mode for all scenarios; --show-on-start for open scenarios",
         "pointer_driver": "Hyprland Lua cursor.move",
     }
     (output / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")

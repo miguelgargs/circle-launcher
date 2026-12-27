@@ -4,10 +4,10 @@ Status: first implementation built and unit-tested; live Hyprland verification i
 
 ## Confirmed decisions
 
-- Use Rust with `iced_layershell`. Cargo dependencies are allowed; mock all button actions.
+- Use Rust with `iced_layershell`. Cargo dependencies are allowed. Configured app slices call `gtk-launch`; unconfigured and system-control slices remain mocked.
 - Register the global activation key via the compositor's experimental `xx_hotkey_v1` protocol. The launcher no longer uses evdev, keyboard device permissions, or Hyprland binds. The evdev probe remains a standalone diagnostic.
 - Default to Left Super (`Super_L`, with `KEY_LEFTMETA` retained as an alias). Allow the activation key, double-tap window (default 500 ms), and circle size to be configured in `~/.config/circl.conf`.
-- Two taps open the wheel; another pair dismisses without selecting. A lone modifier is reported only when released, so the former press-and-hold interaction is no longer used. Clicking a slice logs its mock action and plays click feedback before closing.
+- Two taps open the wheel; another pair dismisses without selecting. A lone modifier is reported only when released, so the former press-and-hold interaction is no longer used. Clicking a slice plays feedback before closing; a configured app is launched afterward.
 - Support only one monitor. If more than one Wayland output is detected, log the count and why it is unsupported, then exit.
 
 ## Tasks
@@ -31,12 +31,17 @@ Status: first implementation built and unit-tested; live Hyprland verification i
 - [x] Record the open-idle and same-slice CPU baseline in the Arch guest before changing hover redraw behavior.
 - [x] Redraw on hover transitions only: enter a slice, change slices, or leave the wheel. Keep click feedback animated.
 - [x] Add a CLI summary for completed benchmark reports, with automatic matching and explicit baseline/candidate selection.
-- [ ] Compare the redraw optimization against the same benchmark settings.
+- [x] Compare the redraw optimization at 15 Hz: same-slice CPU time decreased by 83.9%.
+- [x] Add an optional `[apps]` section and example Arch desktop entry IDs for the five app slices.
+- [x] Wire configured app slices to `gtk-launch`, warn at startup when the helper is missing, and leave system controls mocked.
+- [x] Add `--test-mode` to mock every click, and use it in the benchmark and profiler.
 - [ ] Run the README smoke test in a live Hyprland session, including the new double-tap gesture.
 
 ## Hover CPU baseline
 
 Arch VirtualBox guest, 320-logical-pixel benchmark wheel, `--hz 15`, before redraw optimization. The user reported 786 ms of CPU time for open idle and 4,118 ms for same-slice motion (about 5.2× idle). Compare the same two scenarios at 15 Hz with the same capture duration and VM settings. The report file was not shared, so the exact duration and run count were not independently verified.
+
+After `810c746`, the user reported **83.9% lower CPU time** in same-slice motion at 15 Hz and lower CPU time in cross-slice motion (exact change not reported). Context switches changed by +5.1% closed-idle, −14.1% open-idle, −16.4% same-slice, and −1.6% cross-slice.
 
 ## Verification notes
 

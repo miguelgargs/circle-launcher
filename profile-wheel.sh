@@ -55,7 +55,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-"$project/target/release/circle-launcher" &
+"$project/target/release/circle-launcher" --test-mode &
 launcher_pid=$!
 printf 'Recording for 30 seconds. Open and use the wheel now.\n' >&2
 # perf stops when its foreground sleep finishes, without waiting for the launcher.

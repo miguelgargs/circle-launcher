@@ -3,3 +3,12 @@
 activation_key = "Super_L"
 double_press_ms = 500
 circle_size = 480 # diameter in logical pixels
+
+# Desktop entry IDs for an Arch setup. Change or omit entries for apps you don't use.
+# Configured slices use gtk-launch (provided by gtk3 on Arch).
+[apps]
+file_explorer = "thunar.desktop"      # Thunar (thunar)
+browser = "firefox.desktop"           # Firefox (firefox)
+calculator = "org.kde.kcalc.desktop"  # KCalc (kcalc)
+editor = "code-oss.desktop"          # Code - OSS (code)
+spotify = "spotify.desktop"           # Spotify (AUR); Flatpak: com.spotify.Client.desktop

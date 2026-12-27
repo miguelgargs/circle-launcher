@@ -6,21 +6,32 @@ use iced::{
 };
 use iced_tiny_skia::Renderer;
 
-use crate::Message;
+use crate::{Message, config::AppKind};
 
-pub(crate) const LABELS: [&str; 9] = [
-    "FILE\nEXPLORER",
-    "WEB\nBROWSER",
-    "CALCULATOR",
-    "VISUAL\nSTUDIO CODE",
-    "SPOTIFY",
-    "MUSIC PLAYER\nCONTROLS",
-    "WIFI STATUS\nAND CONTROL",
-    "BLUETOOTH\nSTATUS AND\nCONTROL",
-    "VOLUME STATUS\nAND CONTROL",
+pub(crate) struct Slice {
+    pub label: &'static str,
+    pub app: Option<AppKind>,
+}
+
+impl Slice {
+    const fn new(label: &'static str, app: Option<AppKind>) -> Self {
+        Self { label, app }
+    }
+}
+
+pub(crate) const SLICES: [Slice; 9] = [
+    Slice::new("FILE\nEXPLORER", Some(AppKind::FileExplorer)),
+    Slice::new("WEB\nBROWSER", Some(AppKind::Browser)),
+    Slice::new("CALCULATOR", Some(AppKind::Calculator)),
+    Slice::new("VISUAL\nSTUDIO CODE", Some(AppKind::Editor)),
+    Slice::new("SPOTIFY", Some(AppKind::Spotify)),
+    Slice::new("MUSIC PLAYER\nCONTROLS", None),
+    Slice::new("WIFI STATUS\nAND CONTROL", None),
+    Slice::new("BLUETOOTH\nSTATUS AND\nCONTROL", None),
+    Slice::new("VOLUME STATUS\nAND CONTROL", None),
 ];
 
-const SWEEP: f32 = TAU / LABELS.len() as f32;
+const SWEEP: f32 = TAU / SLICES.len() as f32;
 const START: f32 = -FRAC_PI_2 - SWEEP / 2.0;
 const TEAL: Color = Color::from_rgb(0.0, 0.41, 0.40);
 
@@ -44,7 +55,7 @@ impl Wheel {
             return None;
         }
         let angle = (y.atan2(x) - START).rem_euclid(TAU);
-        Some((angle / SWEEP) as usize % LABELS.len())
+        Some((angle / SWEEP) as usize % SLICES.len())
     }
 
     fn point(&self, angle: f32, fraction: f32) -> Point {
@@ -168,14 +179,14 @@ impl canvas::Program<Message, Theme, Renderer> for Canvas {
         let stroke = canvas::Stroke::default()
             .with_color(TEAL)
             .with_width((wheel.radius / 140.0).clamp(0.5, 2.0));
-        for (index, label) in LABELS.iter().enumerate() {
+        for (index, slice) in SLICES.iter().enumerate() {
             let angle = START + index as f32 * SWEEP;
             frame.stroke(
                 &canvas::Path::line(wheel.center, wheel.point(angle, 1.0)),
                 stroke,
             );
             frame.fill_text(canvas::Text {
-                content: (*label).into(),
+                content: slice.label.into(),
                 position: wheel.point(angle + SWEEP / 2.0, 0.71),
                 color: if highlight.is_some_and(|(highlighted, _)| highlighted == index) {
                     Color::WHITE
@@ -203,7 +214,7 @@ mod tests {
     #[test]
     fn maps_slice_midpoints_and_rejects_corners() {
         let wheel = Wheel::new(480.0, 480.0);
-        for index in 0..LABELS.len() {
+        for index in 0..SLICES.len() {
             let angle = START + (index as f32 + 0.5) * SWEEP;
             assert_eq!(wheel.hit(wheel.point(angle, 0.75)), Some(index));
         }

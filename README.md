@@ -1,6 +1,6 @@
 # circle-launcher
 
-A Rust / `iced_layershell` overlay for single-monitor Hyprland sessions. Tap and release Left Super twice within 500 ms to open the wheel. Double-tap again to dismiss without selecting, or click a slice for a brief animation and a debug message. The actions are mocks: they don't launch apps or change settings.
+A Rust / `iced_layershell` overlay for single-monitor Hyprland sessions. Tap and release Left Super twice within 500 ms to open the wheel. Double-tap again to dismiss without selecting, or click a slice for brief feedback before running its action. Configured app slices launch desktop entries; system controls still log mock actions and do not change settings.
 
 ## Run
 
@@ -11,6 +11,8 @@ cargo run --locked
 ```
 
 To show the wheel immediately without a double tap, run `cargo run --locked -- --show-on-start`. Click a slice or double-tap the hotkey to dismiss it as usual.
+
+To test the wheel with no real actions, run `cargo run --locked -- --test-mode`. All slices log `mock click` and play the usual feedback, even if `[apps]` is configured. This mode doesn't require `gtk-launch` and can be combined with `--show-on-start`.
 
 The compositor must advertise the experimental `xx_hotkey_manager_v1` protocol and accept the launcher’s binding. Check from your Hyprland session with `wayland-info | grep xx_hotkey_manager_v1` (`wayland-utils` on Arch). No Hyprland key binds, raw keyboard permissions, or root access are needed. The launcher exits with a reason if the protocol is unavailable or the binding is denied or revoked.
 
@@ -30,7 +32,9 @@ VirtualBox's default virtual keyboard may appear as `AT Translated Set 2 keyboar
 
 ## Configuration
 
-Copy [`circl.conf.example`](circl.conf.example) to `~/.config/circl.conf` (or `$XDG_CONFIG_HOME/circl.conf`) and restart the launcher. If no file exists, it uses the example defaults. Use an unshifted XKB keysym name such as `Super_R` to change the activation key. Existing `KEY_LEFTMETA` and `KEY_RIGHTMETA` settings still work as aliases. Other keysym names are resolved through `libxkbcommon`. The compositor may deny some shortcuts; if it accepts a non-modifier binding, the protocol consumes that key's press and release rather than forwarding them to the focused app. `circle_size` is the diameter in logical pixels (1–2048).
+Copy [`circl.conf.example`](circl.conf.example) to `~/.config/circl.conf` (or `$XDG_CONFIG_HOME/circl.conf`) and restart the launcher. If no file exists, it uses the example wheel and hotkey defaults. Use an unshifted XKB keysym name such as `Super_R` to change the activation key. Existing `KEY_LEFTMETA` and `KEY_RIGHTMETA` settings still work as aliases. Other keysym names are resolved through `libxkbcommon`. The compositor may deny some shortcuts; if it accepts a non-modifier binding, the protocol consumes that key's press and release rather than forwarding them to the focused app. `circle_size` is the diameter in logical pixels (1–2048).
+
+The example also includes `[apps]` entries for Arch: Thunar, Firefox, KCalc, Code - OSS, and Spotify. Use desktop entry IDs such as `code-oss.desktop`, not full paths or shell commands. To find the IDs shipped with an installed Arch package, run `pacman -Ql code | grep '/share/applications/.*\.desktop$'` (replace `code` as needed). Omitted entries and system-control slices log a mock action. Configured slices run `gtk-launch` after the click animation; on Arch, install the helper with `sudo pacman -S gtk3`. No GNOME desktop is required. If the helper is missing, the launcher warns at startup but still opens the wheel. Launch errors are printed to the terminal.
 
 ## Automated CPU benchmark
 
@@ -49,7 +53,7 @@ Run the benchmark as your desktop user:
 ./benchmark-wheel.py --sudo-perf
 ```
 
-Omit `--sudo-perf` if your user can already run `perf`. The benchmark opens the wheel with `--show-on-start` and verifies that the compositor delivers pointer motion. Then it records 30 seconds each of closed idle, open idle, motion within one slice, and motion across slices, three times. Hyprland's cursor dispatcher moves the pointer through the same coordinates on every run. No `ydotool` daemon or synthetic keyboard input is needed. Only launcher CPU is measured, not the compositor or the benchmark driver.
+Omit `--sudo-perf` if your user can already run `perf`. The benchmark opens the wheel with `--show-on-start` and verifies that the compositor delivers pointer motion. Then it records 30 seconds each of closed idle, open idle, motion within one slice, and motion across slices, three times. Hyprland's cursor dispatcher moves the pointer through the same coordinates on every run. No `ydotool` daemon or synthetic keyboard input is needed. The launcher runs in `--test-mode`, so clicks can't start other apps. Only launcher CPU is measured, not the compositor or the benchmark driver.
 
 Results go to `target/benchmarks/<timestamp>/`: `runs.csv`, `medians.csv`, raw `perf` logs, session metadata, and a separate `same-slice-motion.svg` flamegraph. Use `--seconds 3 --runs 1 --no-flamegraph` for a quick smoke test, not a reference baseline. If the driver cannot keep up, use the same lower `--hz` for both builds you compare.
 
@@ -71,7 +75,7 @@ In the Hyprland session you want to measure, install `perf` (`sudo pacman -S --n
 ./profile-wheel.sh
 ```
 
-Once recording starts, open the wheel repeatedly, sweep across slices, and click a few. After 30 seconds the script stops the launcher and writes `target/profiles/wheel-active.svg`. To measure idle CPU usage, run `./profile-wheel.sh target/profiles/wheel-idle.svg` and leave the launcher idle. Run the script as your desktop user, not as root. If unprivileged `perf` cannot open `cpu-clock:u` but `sudo perf` works, run `./profile-wheel.sh --sudo-perf`. This elevates the capture and hands the perf data back to your user; the launcher and SVG generation still run unprivileged.
+Once recording starts, open the wheel repeatedly, sweep across slices, and click a few. The profiler runs the launcher in `--test-mode`, so clicks won't start other apps. After 30 seconds the script stops the launcher and writes `target/profiles/wheel-active.svg`. To measure idle CPU usage, run `./profile-wheel.sh target/profiles/wheel-idle.svg` and leave the launcher idle. Run the script as your desktop user, not as root. If unprivileged `perf` cannot open `cpu-clock:u` but `sudo perf` works, run `./profile-wheel.sh --sudo-perf`. This elevates the capture and hands the perf data back to your user; the launcher and SVG generation still run unprivileged.
 
 ## Verify
 
@@ -81,4 +85,4 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-On Hyprland, check that a single Left Super tap does nothing, two quick taps open the wheel on the second release, and another pair dismisses it without selecting. The wheel should take no keyboard focus or desktop space and leave the desktop visible outside the circle. Outside clicks should reach the application underneath; clicking a slice should print one `mock click` line and show feedback before hiding. With multiple enabled outputs, the launcher should log the output count and exit nonzero; try plugging in a second monitor while it runs, too.
+On Hyprland, check that a single Left Super tap does nothing, two quick taps open the wheel on the second release, and another pair dismisses it without selecting. The wheel should take no keyboard focus or desktop space and leave the desktop visible outside the circle. Outside clicks should reach the application underneath. A configured slice should show feedback before launching its app once; an unconfigured or system-control slice should show the same feedback and print one `mock click` line. With multiple enabled outputs, the launcher should log the output count and exit nonzero; try plugging in a second monitor while it runs, too.

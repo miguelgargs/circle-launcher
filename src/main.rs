@@ -1,3 +1,4 @@
+mod actions;
 mod config;
 mod gesture;
 mod hotkey_protocol;
@@ -6,7 +7,7 @@ mod wheel;
 
 use std::{
     env,
-    ffi::OsStr,
+    ffi::OsString,
     process::ExitCode,
     sync::{
         Arc, OnceLock,
@@ -33,6 +34,29 @@ use crate::{config::Config, gesture::Gesture};
 
 const CLICK_TIME: Duration = Duration::from_millis(150);
 const FRAME_TIME: Duration = Duration::from_millis(16);
+const USAGE: &str = "Usage: circle-launcher [--show-on-start] [--test-mode]";
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct LaunchOptions {
+    show_on_start: bool,
+    test_mode: bool,
+}
+
+impl LaunchOptions {
+    // None means help was requested.
+    fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Self>, String> {
+        let mut options = Self::default();
+        for arg in args {
+            match arg.to_str() {
+                Some("--show-on-start") => options.show_on_start = true,
+                Some("--test-mode") => options.test_mode = true,
+                Some("--help" | "-h") => return Ok(None),
+                _ => return Err(format!("unknown option: {}", arg.to_string_lossy())),
+            }
+        }
+        Ok(Some(options))
+    }
+}
 
 #[to_layer_message]
 #[derive(Debug, Clone)]
@@ -61,6 +85,7 @@ struct App {
     gesture: Gesture,
     display: Display,
     show_on_start: bool,
+    test_mode: bool,
     input_enabled: Arc<AtomicBool>,
     failure: Arc<OnceLock<String>>,
 }
@@ -83,10 +108,12 @@ impl App {
                 return self.hide();
             }
             Message::Select(slice) if matches!(self.display, Display::Wheel) => {
-                eprintln!(
-                    "circle-launcher: mock click: {}",
-                    wheel::LABELS[slice].replace('\n', " ")
-                );
+                if self.desktop_id(slice).is_none() {
+                    eprintln!(
+                        "circle-launcher: mock click: {}",
+                        wheel::SLICES[slice].label.replace('\n', " ")
+                    );
+                }
                 self.gesture.clear();
                 self.display = Display::Click {
                     slice,
@@ -94,18 +121,7 @@ impl App {
                     progress: 0.0,
                 };
             }
-            Message::Animate(now) => {
-                if let Display::Click {
-                    began, progress, ..
-                } = &mut self.display
-                {
-                    let elapsed = now.saturating_duration_since(*began);
-                    if elapsed >= CLICK_TIME {
-                        return self.hide();
-                    }
-                    *progress = elapsed.as_secs_f32() / CLICK_TIME.as_secs_f32();
-                }
-            }
+            Message::Animate(now) => return self.animate_click(now, actions::launch),
             Message::Failure(error) => {
                 let _ = self.failure.set(error);
                 return iced::exit();
@@ -113,6 +129,35 @@ impl App {
             _ => {} // Layer-shell messages are routed by iced_layershell.
         }
         Task::none()
+    }
+
+    fn desktop_id(&self, slice: usize) -> Option<&str> {
+        if self.test_mode {
+            return None;
+        }
+        self.config.apps.desktop_id(wheel::SLICES[slice].app?)
+    }
+
+    fn animate_click(&mut self, now: Instant, launch: impl FnOnce(&str)) -> Task<Message> {
+        let Display::Click {
+            slice,
+            began,
+            progress,
+        } = &mut self.display
+        else {
+            return Task::none();
+        };
+        let elapsed = now.saturating_duration_since(*began);
+        if elapsed < CLICK_TIME {
+            *progress = elapsed.as_secs_f32() / CLICK_TIME.as_secs_f32();
+            return Task::none();
+        }
+        let selected = *slice;
+        let hide = self.hide();
+        if let Some(id) = self.desktop_id(selected) {
+            launch(id);
+        }
+        hide
     }
 
     fn show(&mut self) -> Task<Message> {
@@ -176,19 +221,26 @@ impl App {
     }
 }
 
-fn run(show_on_start: bool) -> Result<(), String> {
+fn run(options: LaunchOptions) -> Result<(), String> {
     let config = Config::load()?;
+    if !options.test_mode && config.apps.is_configured() && !actions::available() {
+        eprintln!(
+            "circle-launcher: warning: gtk-launch not found on PATH; configured app slices require it (install gtk3 on Arch)"
+        );
+    }
     let events = wayland::watch(config.keysym)?;
+    let diameter = config.diameter;
     let failure = Arc::new(OnceLock::new());
     let app_failure = failure.clone();
     application(
         move || {
             (
                 App {
-                    config,
+                    config: config.clone(),
                     gesture: Gesture::default(),
                     display: Display::Hidden,
-                    show_on_start,
+                    show_on_start: options.show_on_start,
+                    test_mode: options.test_mode,
                     input_enabled: Arc::default(),
                     failure: app_failure.clone(),
                 },
@@ -207,7 +259,7 @@ fn run(show_on_start: bool) -> Result<(), String> {
         layer_settings: LayerShellSettings {
             layer: Layer::Overlay,
             anchor: Anchor::empty(),
-            size: Some((config.diameter, config.diameter)),
+            size: Some((diameter, diameter)),
             // Ignore other exclusive zones without reserving any space ourselves.
             exclusive_zone: -1,
             keyboard_interactivity: KeyboardInteractivity::None,
@@ -223,21 +275,20 @@ fn run(show_on_start: bool) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
-    const USAGE: &str = "Usage: circle-launcher [--show-on-start]";
-    let mut args = env::args_os().skip(1);
-    let show_on_start = match (args.next().as_deref(), args.next()) {
-        (None, None) => false,
-        (Some(arg), None) if arg == OsStr::new("--show-on-start") => true,
-        (Some(arg), None) if arg == OsStr::new("--help") || arg == OsStr::new("-h") => {
-            println!("{USAGE}\nOpen the wheel immediately with --show-on-start.");
+    let options = match LaunchOptions::parse(env::args_os().skip(1)) {
+        Ok(Some(options)) => options,
+        Ok(None) => {
+            println!(
+                "{USAGE}\n  --show-on-start  Open the wheel immediately.\n  --test-mode      Log mock clicks without launching apps."
+            );
             return ExitCode::SUCCESS;
         }
-        _ => {
-            eprintln!("{USAGE}");
+        Err(error) => {
+            eprintln!("circle-launcher: {error}\n{USAGE}");
             return ExitCode::from(2);
         }
     };
-    match run(show_on_start) {
+    match run(options) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("circle-launcher: {error}");
@@ -256,10 +307,12 @@ mod tests {
                 keysym: xkbcommon_dl::keysyms::Super_L,
                 double_press: Duration::from_millis(500),
                 diameter: 480,
+                apps: Default::default(),
             },
             gesture: Gesture::default(),
             display: Display::Hidden,
             show_on_start,
+            test_mode: false,
             input_enabled: Arc::default(),
             failure: Arc::default(),
         }
@@ -325,6 +378,88 @@ mod tests {
         };
         let _ = app.update(Message::Animate(began + CLICK_TIME));
         assert!(matches!(app.display, Display::Hidden));
+    }
+
+    #[test]
+    fn configured_slices_launch_once_after_feedback() {
+        let mut app = open_wheel();
+        app.config.apps = config::Apps {
+            file_explorer: Some("thunar.desktop".into()),
+            browser: Some("firefox.desktop".into()),
+            calculator: Some("org.kde.kcalc.desktop".into()),
+            editor: Some("code-oss.desktop".into()),
+            spotify: Some("spotify.desktop".into()),
+        };
+        let expected = [
+            "thunar.desktop",
+            "firefox.desktop",
+            "org.kde.kcalc.desktop",
+            "code-oss.desktop",
+            "spotify.desktop",
+        ];
+        for (slice, expected_id) in expected.into_iter().enumerate() {
+            let _ = app.show();
+            let _ = app.update(Message::Select(slice));
+            let Display::Click { began, .. } = app.display else {
+                panic!("expected click feedback")
+            };
+            let mut launched = Vec::new();
+            let _ = app.animate_click(began, |_| panic!("launched before feedback finished"));
+            let _ = app.animate_click(began + CLICK_TIME, |id| launched.push(id.to_owned()));
+            let _ = app.animate_click(began + CLICK_TIME * 2, |_| panic!("launched twice"));
+            assert_eq!(launched, [expected_id]);
+            assert!(matches!(app.display, Display::Hidden));
+        }
+    }
+
+    #[test]
+    fn test_mode_can_be_combined_with_show_on_start() {
+        for args in [
+            ["--test-mode", "--show-on-start"],
+            ["--show-on-start", "--test-mode"],
+        ] {
+            assert_eq!(
+                LaunchOptions::parse(args.map(OsString::from)),
+                Ok(Some(LaunchOptions {
+                    show_on_start: true,
+                    test_mode: true,
+                }))
+            );
+        }
+        assert_eq!(LaunchOptions::parse([]), Ok(Some(LaunchOptions::default())));
+    }
+
+    #[test]
+    fn test_mode_mocks_a_configured_slice() {
+        let mut app = open_wheel();
+        app.config.apps.browser = Some("firefox.desktop".into());
+        app.test_mode = true;
+        let _ = app.update(Message::Select(1));
+        let Display::Click { began, .. } = app.display else {
+            panic!("expected click feedback")
+        };
+        let _ = app.animate_click(began + CLICK_TIME, |_| panic!("test mode launched an app"));
+        assert!(matches!(app.display, Display::Hidden));
+    }
+
+    #[test]
+    fn unconfigured_slices_and_hotkey_dismissal_do_not_launch() {
+        let mut app = open_wheel();
+        app.config.apps.browser = Some("firefox.desktop".into());
+        for slice in [0, 5, 6, 7, 8] {
+            let _ = app.show();
+            let _ = app.update(Message::Select(slice));
+            let Display::Click { began, .. } = app.display else {
+                panic!("expected click feedback")
+            };
+            let _ = app.animate_click(began + CLICK_TIME, |_| panic!("mock slice launched an app"));
+            assert!(matches!(app.display, Display::Hidden));
+        }
+        let _ = app.show();
+        let _ = app.update(Message::Hotkey(200));
+        let _ = app.update(Message::Hotkey(300));
+        assert!(matches!(app.display, Display::Hidden));
+        let _ = app.animate_click(Instant::now(), |_| panic!("dismissing launched an app"));
     }
 
     #[test]
