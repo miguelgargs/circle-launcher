@@ -2,6 +2,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use iced::{
     Color, Event, Pixels, Point, Radians, Rectangle, Theme, alignment, mouse, widget::canvas,
+    window,
 };
 use iced_tiny_skia::Renderer;
 
@@ -68,16 +69,20 @@ pub(crate) fn input_rows(diameter: u32) -> impl Iterator<Item = (i32, i32, i32)>
     })
 }
 
+fn slice_at(bounds: Rectangle, cursor: mouse::Cursor) -> Option<usize> {
+    Wheel::new(bounds.width, bounds.height).hit(cursor.position_in(bounds)?)
+}
+
 pub(crate) struct Canvas {
     pub feedback: Option<(usize, f32)>,
 }
 
 impl canvas::Program<Message, Theme, Renderer> for Canvas {
-    type State = ();
+    type State = Option<usize>;
 
     fn update(
         &self,
-        _state: &mut (),
+        hovered: &mut Self::State,
         event: &Event,
         bounds: Rectangle,
         cursor: mouse::Cursor,
@@ -85,33 +90,32 @@ impl canvas::Program<Message, Theme, Renderer> for Canvas {
         if self.feedback.is_some() {
             return None;
         }
-        match event {
+        let next_hover = match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                let wheel = Wheel::new(bounds.width, bounds.height);
-                let slice = wheel.hit(cursor.position_in(bounds)?)?;
-                Some(canvas::Action::publish(Message::Select(slice)).and_capture())
+                let slice = slice_at(bounds, cursor)?;
+                return Some(canvas::Action::publish(Message::Select(slice)).and_capture());
             }
-            Event::Mouse(
-                mouse::Event::CursorMoved { .. }
-                | mouse::Event::CursorEntered
-                | mouse::Event::CursorLeft,
-            ) => Some(canvas::Action::request_redraw()),
-            _ => None,
-        }
+            Event::Mouse(mouse::Event::CursorMoved { .. } | mouse::Event::CursorEntered) => {
+                slice_at(bounds, cursor)
+            }
+            Event::Mouse(mouse::Event::CursorLeft) => None,
+            Event::Window(window::Event::RedrawRequested(_)) => {
+                // An existing frame can also be the first frame after the wheel opens.
+                *hovered = slice_at(bounds, cursor);
+                return None;
+            }
+            _ => return None,
+        };
+        (std::mem::replace(hovered, next_hover) != next_hover).then(canvas::Action::request_redraw)
     }
 
     fn mouse_interaction(
         &self,
-        _state: &(),
-        bounds: Rectangle,
-        cursor: mouse::Cursor,
+        hovered: &Self::State,
+        _bounds: Rectangle,
+        _cursor: mouse::Cursor,
     ) -> mouse::Interaction {
-        if self.feedback.is_none()
-            && cursor
-                .position_in(bounds)
-                .and_then(|point| Wheel::new(bounds.width, bounds.height).hit(point))
-                .is_some()
-        {
+        if self.feedback.is_none() && hovered.is_some() {
             mouse::Interaction::Pointer
         } else {
             mouse::Interaction::default()
@@ -120,17 +124,14 @@ impl canvas::Program<Message, Theme, Renderer> for Canvas {
 
     fn draw(
         &self,
-        _state: &(),
+        hovered: &Self::State,
         renderer: &Renderer,
         _theme: &Theme,
         bounds: Rectangle,
-        cursor: mouse::Cursor,
+        _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry<Renderer>> {
         let wheel = Wheel::new(bounds.width, bounds.height);
         let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let hovered = cursor
-            .position_in(bounds)
-            .and_then(|point| wheel.hit(point));
         frame.fill(
             &canvas::Path::circle(wheel.center, wheel.radius),
             Color::WHITE,
@@ -211,6 +212,44 @@ mod tests {
     }
 
     #[test]
+    fn pointer_motion_only_redraws_when_the_hovered_slice_changes() {
+        use canvas::Program;
+
+        let bounds = Rectangle::with_size(iced::Size::new(480.0, 480.0));
+        let canvas = Canvas { feedback: None };
+        let mut hovered = None;
+        let mut move_to = |point| {
+            canvas.update(
+                &mut hovered,
+                &Event::Mouse(mouse::Event::CursorMoved { position: point }),
+                bounds,
+                mouse::Cursor::Available(point),
+            )
+        };
+
+        assert!(move_to(Point::new(5.0, 5.0)).is_none()); // outside the wheel
+        let (_, redraw, _) = move_to(Point::new(240.0, 120.0)).unwrap().into_inner();
+        assert_eq!(redraw, window::RedrawRequest::NextFrame); // enter the first slice
+        assert!(move_to(Point::new(240.0, 90.0)).is_none()); // same slice
+        assert!(move_to(Point::new(330.0, 120.0)).is_some()); // adjacent slice
+        assert!(move_to(Point::new(5.0, 5.0)).is_some()); // clear the highlight
+        assert!(move_to(Point::new(10.0, 10.0)).is_none()); // still outside
+        assert!(move_to(Point::new(240.0, 120.0)).is_some()); // back inside
+
+        let leave = Event::Mouse(mouse::Event::CursorLeft);
+        assert!(
+            canvas
+                .update(&mut hovered, &leave, bounds, mouse::Cursor::Unavailable)
+                .is_some()
+        );
+        assert!(
+            canvas
+                .update(&mut hovered, &leave, bounds, mouse::Cursor::Unavailable)
+                .is_none()
+        );
+    }
+
+    #[test]
     fn hovered_fill_reaches_from_the_center_to_the_rim() {
         use iced::{Font, Size};
         use iced_tiny_skia::{
@@ -224,8 +263,12 @@ mod tests {
         renderer.reset(bounds);
         let cursor = mouse::Cursor::Available(Point::new(240.0, 120.0));
         let canvas = Canvas { feedback: None };
+        let mut hovered = None;
+        let redraw = Event::Window(window::Event::RedrawRequested(iced::time::Instant::now()));
+        assert!(canvas::Program::update(&canvas, &mut hovered, &redraw, bounds, cursor).is_none());
+        assert_eq!(hovered, Some(0));
         for geometry in
-            canvas::Program::draw(&canvas, &(), &renderer, &Theme::Light, bounds, cursor)
+            canvas::Program::draw(&canvas, &hovered, &renderer, &Theme::Light, bounds, cursor)
         {
             renderer.draw_geometry(geometry);
         }

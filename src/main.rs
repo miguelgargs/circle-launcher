@@ -314,7 +314,7 @@ mod tests {
         let bounds = Rectangle::new(Point::ORIGIN, iced::Size::new(480.0, 480.0));
         let cursor = mouse::Cursor::Available(Point::new(240.0, 60.0));
         let (message, _, status) = wheel
-            .update(&mut (), &click, bounds, cursor)
+            .update(&mut None, &click, bounds, cursor)
             .expect("a click inside the wheel must publish a selection")
             .into_inner();
         assert_eq!(status, iced::event::Status::Captured);

@@ -28,8 +28,14 @@ Status: first implementation built and unit-tested; live Hyprland verification i
 - [x] Add an automated four-scenario CPU benchmark with repeatable input, CSV medians, and a separate flamegraph capture.
 - [x] Reduce the benchmark-only wheel to 320 logical pixels for smaller VM displays.
 - [x] Add `--show-on-start` and use it in the benchmark instead of synthetic keyboard events or `ydotoold`.
-- [ ] Capture the reference benchmark in the Arch guest before changing hover redraw behavior.
+- [x] Record the open-idle and same-slice CPU baseline in the Arch guest before changing hover redraw behavior.
+- [x] Redraw on hover transitions only: enter a slice, change slices, or leave the wheel. Keep click feedback animated.
+- [ ] Compare the redraw optimization against the same benchmark settings.
 - [ ] Run the README smoke test in a live Hyprland session, including the new double-tap gesture.
+
+## Hover CPU baseline
+
+Arch VirtualBox guest, 320-logical-pixel benchmark wheel, `--hz 15`, before redraw optimization. The user reported 786 ms of CPU time for open idle and 4,118 ms for same-slice motion (about 5.2× idle). Compare the same two scenarios at 15 Hz with the same capture duration and VM settings. The report file was not shared, so the exact duration and run count were not independently verified.
 
 ## Verification notes
 
