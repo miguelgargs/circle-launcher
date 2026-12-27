@@ -10,6 +10,8 @@ Build with a recent Rust toolchain and run as your desktop user from a Hyprland 
 cargo run --locked
 ```
 
+To show the wheel immediately without a double tap, run `cargo run --locked -- --show-on-start`. Click a slice or double-tap the hotkey to dismiss it as usual.
+
 The compositor must advertise the experimental `xx_hotkey_manager_v1` protocol and accept the launcher’s binding. Check from your Hyprland session with `wayland-info | grep xx_hotkey_manager_v1` (`wayland-utils` on Arch). No Hyprland key binds, raw keyboard permissions, or root access are needed. The launcher exits with a reason if the protocol is unavailable or the binding is denied or revoked.
 
 ## Check keyboard events in an Arch VirtualBox guest
@@ -32,30 +34,22 @@ Copy [`circl.conf.example`](circl.conf.example) to `~/.config/circl.conf` (or `$
 
 ## Automated CPU benchmark
 
-Run this in a single-monitor, Lua-configured Hyprland session. Stop any running launcher, switch to an empty workspace, and leave the keyboard and pointer alone while the benchmark runs. It uses a temporary launcher config (320-logical-pixel wheel, double-tap Left Super) and restores the cursor when it exits. The screen must be at least 360 × 360 logical pixels. No renderer changes or permanent Hyprland settings are needed.
+Run this in a single-monitor, Lua-configured Hyprland session. Stop any running launcher, switch to an empty workspace, and leave the keyboard and pointer alone while the benchmark runs. It uses a temporary launcher config (320-logical-pixel wheel) and restores the cursor when it exits. The screen must be at least 360 × 360 logical pixels. No renderer changes or permanent Hyprland settings are needed.
 
 On Arch, install the benchmark-only tools:
 
 ```sh
-sudo pacman -S --needed perf python ydotool
+sudo pacman -S --needed perf python
 cargo install flamegraph --locked
 ```
 
-Start `ydotoold` if you don't already have a daemon running. For a temporary daemon, run this in a separate guest terminal and stop it with Ctrl+C afterward:
-
-```sh
-sudo modprobe uinput  # if /dev/uinput is not already present
-sudo ydotoold --socket-path="$XDG_RUNTIME_DIR/.ydotool_socket" \
-  --socket-own="$(id -u):$(id -g)" --socket-perm=0600
-```
-
-From the Hyprland session, run:
+Run the benchmark as your desktop user:
 
 ```sh
 ./benchmark-wheel.py --sudo-perf
 ```
 
-Omit `--sudo-perf` if your user can already run `perf`. The script first verifies that the compositor delivers both synthetic taps and pointer motion. Then it records 30 seconds each of closed idle, open idle, motion within one slice, and motion across slices, three times. `ydotool` supplies the taps; Hyprland's cursor dispatcher moves the pointer through the same coordinates on every run. Only launcher CPU is measured, not the compositor or the benchmark driver.
+Omit `--sudo-perf` if your user can already run `perf`. The benchmark opens the wheel with `--show-on-start` and verifies that the compositor delivers pointer motion. Then it records 30 seconds each of closed idle, open idle, motion within one slice, and motion across slices, three times. Hyprland's cursor dispatcher moves the pointer through the same coordinates on every run. No `ydotool` daemon or synthetic keyboard input is needed. Only launcher CPU is measured, not the compositor or the benchmark driver.
 
 Results go to `target/benchmarks/<timestamp>/`: `runs.csv`, `medians.csv`, raw `perf` logs, session metadata, and a separate `same-slice-motion.svg` flamegraph. Use `--seconds 3 --runs 1 --no-flamegraph` for a quick smoke test, not a reference baseline. If the driver cannot keep up, use the same lower `--hz` for both builds you compare.
 

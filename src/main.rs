@@ -5,6 +5,8 @@ mod wayland;
 mod wheel;
 
 use std::{
+    env,
+    ffi::OsStr,
     process::ExitCode,
     sync::{
         Arc, OnceLock,
@@ -16,6 +18,7 @@ use std::{
 use iced::{
     Color, Element, Length, Subscription, Task, Theme, time,
     widget::{canvas, space},
+    window,
 };
 use iced_layershell::{
     Settings,
@@ -34,6 +37,7 @@ const FRAME_TIME: Duration = Duration::from_millis(16);
 #[to_layer_message]
 #[derive(Debug, Clone)]
 enum Message {
+    WindowOpened,
     Hotkey(u32),
     Select(usize),
     Animate(Instant),
@@ -56,6 +60,7 @@ struct App {
     config: Config,
     gesture: Gesture,
     display: Display,
+    show_on_start: bool,
     input_enabled: Arc<AtomicBool>,
     failure: Arc<OnceLock<String>>,
 }
@@ -63,13 +68,17 @@ struct App {
 impl App {
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::WindowOpened if std::mem::take(&mut self.show_on_start) => {
+                if matches!(self.display, Display::Hidden) {
+                    return self.show();
+                }
+            }
             Message::Hotkey(time)
                 if !matches!(self.display, Display::Click { .. })
                     && self.gesture.tap(time, self.config.double_press) =>
             {
                 if matches!(self.display, Display::Hidden) {
-                    self.display = Display::Wheel;
-                    return self.input_region(true);
+                    return self.show();
                 }
                 return self.hide();
             }
@@ -106,6 +115,11 @@ impl App {
         Task::none()
     }
 
+    fn show(&mut self) -> Task<Message> {
+        self.display = Display::Wheel;
+        self.input_region(true)
+    }
+
     fn hide(&mut self) -> Task<Message> {
         self.display = Display::Hidden;
         self.input_region(false)
@@ -128,7 +142,10 @@ impl App {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        if matches!(self.display, Display::Click { .. }) {
+        if self.show_on_start {
+            // Wait until iced_layershell has created the surface and can set its input region.
+            window::open_events().map(|_| Message::WindowOpened)
+        } else if matches!(self.display, Display::Click { .. }) {
             time::every(FRAME_TIME).map(Message::Animate)
         } else {
             Subscription::none()
@@ -159,7 +176,7 @@ impl App {
     }
 }
 
-fn run() -> Result<(), String> {
+fn run(show_on_start: bool) -> Result<(), String> {
     let config = Config::load()?;
     let events = wayland::watch(config.keysym)?;
     let failure = Arc::new(OnceLock::new());
@@ -171,6 +188,7 @@ fn run() -> Result<(), String> {
                     config,
                     gesture: Gesture::default(),
                     display: Display::Hidden,
+                    show_on_start,
                     input_enabled: Arc::default(),
                     failure: app_failure.clone(),
                 },
@@ -205,7 +223,21 @@ fn run() -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
-    match run() {
+    const USAGE: &str = "Usage: circle-launcher [--show-on-start]";
+    let mut args = env::args_os().skip(1);
+    let show_on_start = match (args.next().as_deref(), args.next()) {
+        (None, None) => false,
+        (Some(arg), None) if arg == OsStr::new("--show-on-start") => true,
+        (Some(arg), None) if arg == OsStr::new("--help") || arg == OsStr::new("-h") => {
+            println!("{USAGE}\nOpen the wheel immediately with --show-on-start.");
+            return ExitCode::SUCCESS;
+        }
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match run(show_on_start) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("circle-launcher: {error}");
@@ -218,8 +250,8 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
 
-    fn open_wheel() -> App {
-        let mut app = App {
+    fn app(show_on_start: bool) -> App {
+        App {
             config: Config {
                 keysym: xkbcommon_dl::keysyms::Super_L,
                 double_press: Duration::from_millis(500),
@@ -227,15 +259,38 @@ mod tests {
             },
             gesture: Gesture::default(),
             display: Display::Hidden,
+            show_on_start,
             input_enabled: Arc::default(),
             failure: Arc::default(),
-        };
+        }
+    }
+
+    fn open_wheel() -> App {
+        let mut app = app(false);
         let _ = app.update(Message::Hotkey(0));
         assert!(matches!(app.display, Display::Hidden));
         let _ = app.update(Message::Hotkey(100));
         assert!(matches!(app.display, Display::Wheel));
         assert!(app.input_enabled.load(Ordering::Relaxed));
         app
+    }
+
+    #[test]
+    fn window_ready_only_opens_the_wheel_when_requested() {
+        let mut normal = app(false);
+        let _ = normal.update(Message::WindowOpened);
+        assert!(matches!(normal.display, Display::Hidden));
+        assert!(!normal.input_enabled.load(Ordering::Relaxed));
+
+        let mut immediate = app(true);
+        assert!(matches!(immediate.display, Display::Hidden));
+        let _ = immediate.update(Message::WindowOpened);
+        assert!(matches!(immediate.display, Display::Wheel));
+        assert!(immediate.input_enabled.load(Ordering::Relaxed));
+        let _ = immediate.hide();
+        let _ = immediate.update(Message::WindowOpened);
+        assert!(matches!(immediate.display, Display::Hidden));
+        assert!(!immediate.input_enabled.load(Ordering::Relaxed));
     }
 
     #[test]

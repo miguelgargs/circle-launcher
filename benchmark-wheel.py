@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import signal
 import statistics
@@ -27,7 +28,12 @@ ENV.pop("WAYLAND_DEBUG", None)
 
 
 def command(*args):
-    return sp.check_output(args, cwd=ROOT, env=ENV, text=True, timeout=5).strip()
+    result = sp.run(args, cwd=ROOT, env=ENV, text=True, timeout=5, capture_output=True)
+    if result.returncode:
+        details = "\n".join(text.strip() for text in (result.stdout, result.stderr) if text.strip())
+        message = f"{shlex.join(args)} exited with status {result.returncode}"
+        raise RuntimeError(f"{message}: {details}" if details else message)
+    return result.stdout.strip()
 
 
 def cursor_position():
@@ -69,12 +75,15 @@ def point_on_path(scenario, center, elapsed):
 
 
 @contextmanager
-def launcher(binary, config, log, trace=False):
+def launcher(binary, config, log, *, show_on_start=False, trace=False):
+    args = [str(binary)]
+    if show_on_start:
+        args.append("--show-on-start")
     env = {**ENV, "XDG_CONFIG_HOME": str(config)}
     if trace:
         env["WAYLAND_DEBUG"] = "1"
     with log.open("w") as output, sp.Popen(
-        [str(binary)], cwd=ROOT, env=env, stdout=output, stderr=sp.STDOUT,
+        args, cwd=ROOT, env=env, stdout=output, stderr=sp.STDOUT,
         start_new_session=True,
     ) as app:
         try:
@@ -94,24 +103,17 @@ def check_alive(app, log):
         raise RuntimeError(f"launcher exited with status {app.returncode}; see {log}")
 
 
-def double_tap():
-    # KEY_LEFTMETA. The paired releases are 160 ms apart.
-    command("ydotool", "key", "--key-delay", "80", "125:1", "125:0", "125:1", "125:0")
-
-
 def preflight(binary, config, output, center, outside):
-    """Verify real hotkey and motion delivery without tracing measured runs."""
+    """Verify startup visibility and motion delivery without tracing measured runs."""
     log = output / "preflight-wayland.log"
     move(outside)
-    with launcher(binary, config, log, trace=True) as app:
+    with launcher(binary, config, log, show_on_start=True, trace=True) as app:
         deadline = time.monotonic() + 5
-        while not re.search(r"xx_hotkey_v1[^\s.]*\.bound\(", log.read_text(errors="replace")):
+        while not re.search(r"wl_region[^\s.]*\.add\(", log.read_text(errors="replace")):
             check_alive(app, log)
             if time.monotonic() >= deadline:
-                raise RuntimeError(f"Wayland did not confirm the hotkey binding; see {log}")
+                raise RuntimeError(f"launcher did not set a visible wheel's input region; see {log}")
             time.sleep(0.05)
-        double_tap()
-        time.sleep(0.3)
         move(point_on_path("same-slice-motion", center, 0))
         time.sleep(0.15)
         target = point_on_path("same-slice-motion", center, 0.25)
@@ -121,18 +123,17 @@ def preflight(binary, config, output, center, outside):
         trace = log.read_text(errors="replace")
         if math.dist(actual, target) > 2:
             raise RuntimeError(f"Hyprland cursor did not reach {target} (got {actual})")
-        if (len(re.findall(r"xx_hotkey_v1[^\s.]*\.triggered\(", trace)) < 2
-                or not re.search(r"wl_pointer[^\s.]*\.motion\(", trace)):
-            raise RuntimeError(f"launcher did not receive two taps and pointer motion; see {log}")
+        if not re.search(r"wl_pointer[^\s.]*\.motion\(", trace):
+            raise RuntimeError(f"launcher did not receive pointer motion; see {log}")
 
 
 def capture(binary, config, center, outside, scenario, seconds, hz, perf_args, log, perf_log):
     move(outside)
-    with launcher(binary, config, log) as app:
+    show_on_start = scenario != "closed-idle"
+    with launcher(binary, config, log, show_on_start=show_on_start) as app:
         time.sleep(1)
         check_alive(app, log)
-        if scenario != "closed-idle":
-            double_tap()
+        if show_on_start:
             move(point_on_path(scenario, center, 0))
             time.sleep(0.3)
         moves = 0
@@ -199,7 +200,7 @@ def write_csv(path, rows):
 def run(args):
     if os.geteuid() == 0:
         raise RuntimeError("run as your desktop user; use --sudo-perf to elevate only perf")
-    commands = ["cargo", "git", "hyprctl", "perf", "ydotool"]
+    commands = ["cargo", "git", "hyprctl", "perf"]
     if args.sudo_perf:
         commands.append("sudo")
     if not args.no_flamegraph:
@@ -225,7 +226,7 @@ def run(args):
         "runs": args.runs,
         "motion_hz": args.hz,
         "uname": command("uname", "-a"),
-        "virtual_keyboard": "ydotool KEY_LEFTMETA",
+        "startup": "--show-on-start for open scenarios",
         "pointer_driver": "Hyprland Lua cursor.move",
     }
     (output / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
@@ -244,9 +245,7 @@ def run(args):
     try:
         with tempfile.TemporaryDirectory(prefix="circle-bench-config-") as temp:
             config = Path(temp)
-            (config / "circl.conf").write_text(
-                f'activation_key = "Super_L"\ndouble_press_ms = 500\ncircle_size = {DIAMETER}\n'
-            )
+            (config / "circl.conf").write_text(f"circle_size = {DIAMETER}\n")
             preflight(binary, config, output, center, outside)
             for index in range(1, args.runs + 1):
                 for scenario in SCENARIOS:
