@@ -17,6 +17,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+
       - name: Install build tools
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
@@ -32,7 +36,7 @@ jobs:
       - name: Run tests
         run: |
           cargo test --locked
-          python3 -B -m unittest discover -s tests
+          uv run --no-project --python 3.12 python -B -m unittest discover -s tests
 
   benchmark:
     needs: tests
@@ -45,6 +49,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
 
       - name: Install build tools
         run: |
@@ -66,26 +74,7 @@ jobs:
 
       - name: Summarize benchmark
         run: |
-          python3 - <<'PY' > benchmark-results/summary.md
-          import csv
-          import statistics
-          from collections import defaultdict
-
-          runs = defaultdict(list)
-          with open('benchmark-results/offscreen.csv', newline='') as csv_file:
-              for row in csv.DictReader(csv_file):
-                  runs[row['scenario']].append(row)
-
-          print('## Offscreen wheel benchmark')
-          print('320 logical pixels, 450 simulated motion events per run.')
-          print('Timings use the hosted runner, not the live Hyprland benchmark.\n')
-          print('| Scenario | Runs | Median redraws | Median elapsed (ms) |')
-          print('| --- | ---: | ---: | ---: |')
-          for name, rows in runs.items():
-              frames = statistics.median(int(row['redraws']) for row in rows)
-              elapsed = statistics.median(float(row['elapsed_ms']) for row in rows)
-              print(f'| {name} | {len(rows)} | {frames:g} | {elapsed:.3f} |')
-          PY
+          uv run --no-project --python 3.12 scripts/benchmark-summary.py benchmark-results/offscreen.csv > benchmark-results/summary.md
           tee -a "$GITHUB_STEP_SUMMARY" < benchmark-results/summary.md
 
       - uses: actions/upload-artifact@v7

@@ -40,6 +40,20 @@ class BenchmarkTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             parse("<not counted>;msec;task-clock;\n11852;;context-switches;")
 
+    def test_offscreen_summary_reports_medians(self):
+        with tempfile.TemporaryDirectory() as work:
+            report = Path(work) / "offscreen.csv"
+            report.write_text(
+                "scenario,run,events,redraws,elapsed_ms\n"
+                "cross-slice-motion,1,450,270,5.000\n"
+                "cross-slice-motion,2,450,272,4.000\n"
+                "cross-slice-motion,3,450,271,6.000\n"
+            )
+            summary = subprocess.check_output(
+                [sys.executable, ROOT / "scripts" / "benchmark-summary.py", report], text=True,
+            )
+            self.assertIn("| cross-slice-motion | 3 | 271 | 5.000 |", summary)
+
     def test_summary_picks_the_compatible_baseline(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
