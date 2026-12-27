@@ -16,6 +16,9 @@ wayland-client = "0.31.15"
 wayland-scanner = "0.31.10"
 xkbcommon-dl = "0.4.2"
 
+[dev-dependencies]
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+
 [patch.crates-io]
 # Preserve Tiny Skia's alpha channel in Wayland shared-memory buffers.
 softbuffer = { path = "vendor/softbuffer" }

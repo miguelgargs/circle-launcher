@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod benchmark;
+
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use iced::{

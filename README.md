@@ -77,6 +77,12 @@ In the Hyprland session you want to measure, install `perf` (`sudo pacman -S --n
 
 Once recording starts, open the wheel repeatedly, sweep across slices, and click a few. The profiler runs the launcher in `--test-mode`, so clicks won't start other apps. After 30 seconds the script stops the launcher and writes `target/profiles/wheel-active.svg`. To measure idle CPU usage, run `./profile-wheel.sh target/profiles/wheel-idle.svg` and leave the launcher idle. Run the script as your desktop user, not as root. If unprivileged `perf` cannot open `cpu-clock:u` but `sudo perf` works, run `./profile-wheel.sh --sudo-perf`. This elevates the capture and hands the perf data back to your user; the launcher and SVG generation still run unprivileged.
 
+## CI reports
+
+GitHub Actions runs Rust formatting, Clippy, unit tests, ShellCheck, and Python fixture tests on every push and pull request. After they pass, the **benchmark** job runs the wheel’s pointer and rendering code offscreen on an Ubuntu runner. The Actions run summary shows median redraw counts and elapsed time; download the `wheel-benchmark-*` artifact for raw CSV, the summary, and runner details.
+
+The CI benchmark tests same-slice, cross-slice, and outside motion without Wayland. Its redraw counts are useful for catching regressions, but its timings are not directly comparable to the live `benchmark-wheel.py` CPU results from Hyprland.
+
 ## Verify
 
 ```sh

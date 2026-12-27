@@ -1,36 +1,95 @@
-name: build
+name: CI
 
-on:
-  push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
+on: [push, pull_request]
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTUP_TOOLCHAIN: stable
     steps:
       - uses: actions/checkout@v5
-      - uses: cachix/install-nix-action@v31
+        with:
+          persist-credentials: false
 
-      - name: Build
-        run: nix build -L
+      - name: Install build tools
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config shellcheck
 
-      - name: Make sure that the binary is static
-        run: file result/bin/circle-launcher | grep -E "static(ally|-pie) linked"
+      - name: Check formatting and lint
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets -- -D warnings
+          shellcheck setup-keyboard.sh profile-wheel.sh
 
-      - name: Package
-        run: tar -czf circle-launcher-x86_64-linux.tar.gz -C result/bin circle-launcher
+      - name: Run tests
+        run: |
+          cargo test --locked
+          python3 -B -m unittest discover -s tests
+
+  benchmark:
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Install build tools
+        run: |
+          rustup toolchain install stable --profile minimal
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev pkg-config
+
+      - name: Run offscreen wheel benchmark
+        run: |
+          mkdir -p benchmark-results
+          export WHEEL_BENCH_CSV="$PWD/benchmark-results/offscreen.csv"
+          cargo test --release --locked wheel::benchmark::report -- --ignored --exact --nocapture
+          {
+            git rev-parse HEAD
+            rustc --version
+            uname -a
+            lscpu
+          } > benchmark-results/environment.txt
+
+      - name: Summarize benchmark
+        run: |
+          python3 - <<'PY' > benchmark-results/summary.md
+          import csv
+          import statistics
+          from collections import defaultdict
+
+          runs = defaultdict(list)
+          with open('benchmark-results/offscreen.csv', newline='') as csv_file:
+              for row in csv.DictReader(csv_file):
+                  runs[row['scenario']].append(row)
+
+          print('## Offscreen wheel benchmark')
+          print('320 logical pixels, 450 simulated motion events per run.')
+          print('Timings use the hosted runner, not the live Hyprland benchmark.\n')
+          print('| Scenario | Runs | Median redraws | Median elapsed (ms) |')
+          print('| --- | ---: | ---: | ---: |')
+          for name, rows in runs.items():
+              frames = statistics.median(int(row['redraws']) for row in rows)
+              elapsed = statistics.median(float(row['elapsed_ms']) for row in rows)
+              print(f'| {name} | {len(rows)} | {frames:g} | {elapsed:.3f} |')
+          PY
+          tee -a "$GITHUB_STEP_SUMMARY" < benchmark-results/summary.md
 
       - uses: actions/upload-artifact@v7
         with:
-          path: circle-launcher-x86_64-linux.tar.gz
-          archive: false
-
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" circle-launcher-x86_64-linux.tar.gz --generate-notes
+          name: wheel-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
+          path: benchmark-results/
+          if-no-files-found: error

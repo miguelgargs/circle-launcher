@@ -425,6 +425,7 @@ dependencies = [
  "iced_layershell",
  "iced_tiny_skia",
  "serde",
+ "tiny-skia",
  "toml",
  "wayland-client",
  "wayland-scanner",
