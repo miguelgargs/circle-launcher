@@ -249,6 +249,30 @@ mod tests {
     }
 
     #[test]
+    fn left_click_selects_a_slice_after_the_hotkey_taps() {
+        use iced::widget::canvas::Program;
+        use iced::{Event, Point, Rectangle, mouse};
+
+        let mut app = open_wheel();
+        let wheel = wheel::Canvas { feedback: None };
+        let click = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+        let bounds = Rectangle::new(Point::ORIGIN, iced::Size::new(480.0, 480.0));
+        let cursor = mouse::Cursor::Available(Point::new(240.0, 60.0));
+        let (message, _, status) = wheel
+            .update(&mut (), &click, bounds, cursor)
+            .expect("a click inside the wheel must publish a selection")
+            .into_inner();
+        assert_eq!(status, iced::event::Status::Captured);
+        assert!(matches!(message, Some(Message::Select(0))));
+        let _ = app.update(message.unwrap());
+        let Display::Click { began, .. } = app.display else {
+            panic!("the wheel must show feedback without any key held");
+        };
+        let _ = app.update(Message::Animate(began + CLICK_TIME));
+        assert!(matches!(app.display, Display::Hidden));
+    }
+
+    #[test]
     fn click_feedback_finishes_even_if_hotkey_fires_again() {
         let mut app = open_wheel();
         let _ = app.update(Message::Hotkey(150));
