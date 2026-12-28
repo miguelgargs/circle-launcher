@@ -1,0 +1,36 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: cachix/install-nix-action@v31
+
+      - name: Build
+        run: nix build -L
+
+      - name: Make sure that the binary is static
+        run: file result/bin/circle-launcher | grep -E "static(ally|-pie) linked"
+
+      - name: Package
+        run: tar -czf circle-launcher-x86_64-linux.tar.gz -C result/bin circle-launcher
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: circle-launcher-x86_64-linux.tar.gz
+          archive: false
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" circle-launcher-x86_64-linux.tar.gz --generate-notes
