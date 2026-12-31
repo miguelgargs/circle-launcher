@@ -38,6 +38,7 @@ Status: first implementation built and unit-tested; live Hyprland verification i
 - [x] Run Rust, Bash, and Python checks on every push and PR in Ubuntu CI, then upload an offscreen wheel benchmark report.
 - [x] Keep the adjacent-slice pixel check away from the label so system font differences don't affect the fill assertion.
 - [x] Extract the CI benchmark summary script and run Python checks and reporting through `uv`.
+- [x] Make startup hotkey registration explicit (`Pending`, `Bound`, `Failed`). Denial and revocation retain the first error; queued events cannot reactivate a failed binding. Five Wayland/protocol unit tests and Clippy passed in an isolated module harness on macOS.
 - [ ] Run the README smoke test in a live Hyprland session, including the new double-tap gesture.
 
 ## Hover CPU baseline

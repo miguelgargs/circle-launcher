@@ -39,36 +39,44 @@ impl Outputs {
     }
 }
 
-#[derive(Default)]
-struct Binding {
-    bound: bool,
+// The launcher commits once at startup; it does not reconfigure or retry.
+#[derive(Debug, Default, PartialEq, Eq)]
+enum Binding {
+    #[default]
+    Pending,
+    Bound,
+    Failed(String),
 }
 
 impl Binding {
-    fn update(&mut self, event: xx_hotkey_v1::Event) -> Result<Option<u32>, String> {
+    fn update(&mut self, event: xx_hotkey_v1::Event) -> Option<u32> {
+        if matches!(self, Self::Failed(_)) {
+            return None;
+        }
         match event {
-            xx_hotkey_v1::Event::Bound => self.bound = true,
-            xx_hotkey_v1::Event::Triggered { time, .. } if self.bound => return Ok(Some(time)),
+            xx_hotkey_v1::Event::Bound => *self = Self::Bound,
+            xx_hotkey_v1::Event::Triggered { time, .. } if matches!(self, Self::Bound) => {
+                return Some(time);
+            }
             xx_hotkey_v1::Event::Denied { reason, message } => {
                 let reason = match reason {
                     WEnum::Value(DenyReason::AlreadyBound) => "already bound".into(),
                     WEnum::Value(DenyReason::NotPermitted) => "not permitted".into(),
                     WEnum::Unknown(code) => format!("unknown reason {code}"),
                 };
-                return Err(explain(
+                *self = Self::Failed(explain(
                     format!("Wayland hotkey denied ({reason})"),
                     &message,
                 ));
             }
             xx_hotkey_v1::Event::Revoked { message } => {
-                self.bound = false;
-                return Err(explain("Wayland hotkey revoked".into(), &message));
+                *self = Self::Failed(explain("Wayland hotkey revoked".into(), &message));
             }
             // Modifier taps deliver Released immediately after Triggered. Only
             // the activation counts; the release must not dismiss the wheel.
             _ => {}
         }
-        Ok(None)
+        None
     }
 }
 
@@ -85,7 +93,6 @@ struct State {
     manager_name: Option<u32>,
     binding: Binding,
     events: Sender<Result<u32, String>>,
-    failure: Option<String>,
 }
 
 impl Dispatch<WlRegistry, ()> for State {
@@ -123,15 +130,8 @@ impl Dispatch<XxHotkeyV1, ()> for State {
         _connection: &Connection,
         _queue: &QueueHandle<Self>,
     ) {
-        if state.failure.is_some() {
-            return;
-        }
-        match state.binding.update(event) {
-            Ok(Some(time)) => {
-                let _ = state.events.try_send(Ok(time));
-            }
-            Ok(None) => {}
-            Err(error) => state.failure = Some(error),
+        if let Some(time) = state.binding.update(event) {
+            let _ = state.events.try_send(Ok(time));
         }
     }
 }
@@ -148,7 +148,6 @@ pub(crate) fn watch(keysym: u32) -> Result<Receiver<Result<u32, String>>, String
         manager_name: None,
         binding: Binding::default(),
         events,
-        failure: None,
     };
     queue
         .roundtrip(&mut state)
@@ -172,7 +171,7 @@ pub(crate) fn watch(keysym: u32) -> Result<Receiver<Result<u32, String>>, String
                 if let Err(error) = queue.blocking_dispatch(&mut state) {
                     break format!("dispatching Wayland events: {error}");
                 }
-                if let Some(error) = state.failure.take() {
+                if let Binding::Failed(error) = state.binding {
                     break error;
                 }
                 if let Err(error) = state.outputs.validate() {
@@ -224,41 +223,64 @@ mod tests {
     #[test]
     fn only_a_bound_trigger_counts_as_a_tap() {
         let mut binding = Binding::default();
-        let triggered = || xx_hotkey_v1::Event::Triggered {
-            serial: 1,
-            time: 25,
-        };
-        assert_eq!(binding.update(triggered()), Ok(None));
-        assert_eq!(binding.update(xx_hotkey_v1::Event::Bound), Ok(None));
-        assert_eq!(binding.update(triggered()), Ok(Some(25)));
+        assert_eq!(binding, Binding::Pending);
+        assert_eq!(binding.update(triggered()), None);
+        assert_eq!(binding.update(xx_hotkey_v1::Event::Bound), None);
+        assert_eq!(binding, Binding::Bound);
+        assert_eq!(binding.update(triggered()), Some(25));
         assert_eq!(
             binding.update(xx_hotkey_v1::Event::Released {
                 serial: 1,
                 time: 25
             }),
-            Ok(None)
+            None
+        );
+        assert_eq!(binding.update(triggered()), Some(25));
+    }
+
+    fn triggered() -> xx_hotkey_v1::Event {
+        xx_hotkey_v1::Event::Triggered {
+            serial: 1,
+            time: 25,
+        }
+    }
+
+    fn assert_terminal(mut binding: Binding, message: &str) {
+        let expected = Binding::Failed(message.into());
+        assert_eq!(binding, expected);
+        // A dispatch batch may still contain events after the first error.
+        for event in [
+            xx_hotkey_v1::Event::Bound,
+            triggered(),
+            xx_hotkey_v1::Event::Revoked {
+                message: String::new(),
+            },
+        ] {
+            assert_eq!(binding.update(event), None);
+            assert_eq!(binding, expected);
+        }
+    }
+
+    #[test]
+    fn denial_is_terminal_and_retains_the_reason() {
+        let mut binding = Binding::default();
+        binding.update(xx_hotkey_v1::Event::Denied {
+            reason: WEnum::Value(DenyReason::AlreadyBound),
+            message: "conflicting shortcut".into(),
+        });
+        assert_terminal(
+            binding,
+            "Wayland hotkey denied (already bound): conflicting shortcut",
         );
     }
 
     #[test]
-    fn reports_denial_and_revocation_with_compositor_details() {
+    fn revocation_is_terminal_and_retains_the_reason() {
         let mut binding = Binding::default();
-        let denial = binding.update(xx_hotkey_v1::Event::Denied {
-            reason: WEnum::Value(DenyReason::AlreadyBound),
-            message: "conflicting shortcut".into(),
-        });
-        assert_eq!(
-            denial,
-            Err("Wayland hotkey denied (already bound): conflicting shortcut".into())
-        );
-        binding.update(xx_hotkey_v1::Event::Bound).unwrap();
-        let revoked = binding.update(xx_hotkey_v1::Event::Revoked {
+        binding.update(xx_hotkey_v1::Event::Bound);
+        binding.update(xx_hotkey_v1::Event::Revoked {
             message: "policy changed".into(),
         });
-        assert_eq!(
-            revoked,
-            Err("Wayland hotkey revoked: policy changed".into())
-        );
-        assert!(!binding.bound);
+        assert_terminal(binding, "Wayland hotkey revoked: policy changed");
     }
 }
