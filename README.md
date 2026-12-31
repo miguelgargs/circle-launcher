@@ -38,6 +38,8 @@ The example also includes `[apps]` entries for Arch: Thunar, Firefox, KCalc, Cod
 
 ## Automated CPU benchmark
 
+See the [wheel benchmark specification](openspec/specs/wheel-benchmark/spec.md) for the live workloads, baseline matching rules, and offscreen CI report contract.
+
 Run this in a single-monitor, Lua-configured Hyprland session. Stop any running launcher, switch to an empty workspace, and leave the keyboard and pointer alone while the benchmark runs. It uses a temporary launcher config (320-logical-pixel wheel) and restores the cursor when it exits. The screen must be at least 360 × 360 logical pixels. No renderer changes or permanent Hyprland settings are needed.
 
 On Arch, install the benchmark-only tools:

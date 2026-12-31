@@ -51,3 +51,9 @@ After `810c746`, the user reported **83.9% lower CPU time** in same-slice motion
 - Used the local `caps-toast` Nix development shell for the Rust build and checks.
 - Confirmed that launching without a reachable Wayland compositor logs an error and exits with status 1. This session did not have a reachable Hyprland compositor or read access to the matching keyboard, so focus, click-through, and hotplug still need live verification.
 - The user confirmed the launcher opens in their Arch VirtualBox guest, but reported a black background. The overlay now explicitly uses the software renderer and a locally patched Softbuffer Wayland backend that preserves alpha. Build, Clippy, and 11 tests passed; the visual result still needs verification in the guest.
+
+## Wheel benchmark specification check
+
+- Documented the existing live and offscreen benchmark contracts in `openspec/specs/wheel-benchmark/spec.md`; no workload or threshold changed.
+- Checked the [successful CI run for `6078ff1`](https://github.com/miguelgargs/circle-launcher/actions/runs/52176621646). Across three runs of 450 events each, median redraws were 0 for same-slice, 270 for cross-slice, and 0 for outside motion. Corresponding median elapsed times were 0.023, 353.405, and 0.009 ms. These are offscreen observations, not a new Hyprland CPU baseline.
+- All four Python benchmark-tool fixture tests passed locally. No live measurements were taken on this macOS host.
